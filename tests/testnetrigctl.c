@@ -230,6 +230,17 @@ static void *run_wire_peer(void *arg)
         return NULL;
     }
 
+    if (strncmp(peer->response, "1\n", 2) == 0
+            && strstr(peer->response, "=invalid\n") == NULL)
+    {
+        if (read_line(peer->fd, command, sizeof(command)) != 0
+                || strcmp(command, "+\\stream_caps\n") != 0
+                || write_all(peer->fd, "RPRT -4\n", 8) != 0)
+        {
+            return NULL;
+        }
+    }
+
     peer->status = command_matches ? 0 : 1;
     return NULL;
 }
@@ -409,6 +420,44 @@ static int check_masks(RIG *rig, const setting_t expected[6])
     return 0;
 }
 
+static int open_with_split_features(RIG *rig, const char *fields, int status)
+{
+    char response[2048];
+    const struct wire_case test =
+    {
+        "split features", WIRE_OPEN, "\\dump_state\n", response, status, 0, 0
+    };
+    snprintf(response, sizeof(response),
+             "1\n1\n2\n0 0 0 0 0 0 0\n0 0 0 0 0 0 0\n"
+             "0 0\n0 0\n0\n0\n0\n0\n0\n0\n"
+             "0\n0\n0\n0\n0\n0\n%sdone\n", fields);
+    return run_wire_on_rig(&test, rig, 0);
+}
+
+static int test_split_features(void)
+{
+    const int bits = RIG_TARGETABLE_SPLIT_FREQ | RIG_TARGETABLE_SPLIT_MODE;
+    RIG *rig = rig_init(RIG_MODEL_NETRIGCTL);
+    int failed;
+
+    if (!rig) { return 1; }
+
+    failed = open_with_split_features(rig,
+             "targetable_split_freq=1\ntargetable_split_mode=1\ntargetable_vfo=0\n",
+             RIG_OK)
+             || (rig->caps->targetable_vfo & bits) != bits
+             || (HAMLIB_STATE(rig)->targetable_vfo & bits) != bits
+             || open_with_split_features(rig, "", RIG_OK)
+             || (rig->caps->targetable_vfo & bits) != 0
+             || (HAMLIB_STATE(rig)->targetable_vfo & bits) != 0
+             || open_with_split_features(rig, "targetable_split_freq=invalid\n",
+                                         -RIG_EPROTO)
+             || open_with_split_features(rig, "targetable_split_mode=invalid\n",
+                                         -RIG_EPROTO);
+    rig_cleanup(rig);
+    return failed;
+}
+
 static int test_session_masks(void)
 {
     char oversized[1100];
@@ -576,7 +625,7 @@ static int test_client_parsing(void)
         }
     }
 
-    return test_session_masks();
+    return test_session_masks() || test_split_features();
 }
 #else
 static int test_locale_output(void)

@@ -5578,6 +5578,16 @@ declare_proto_rig(dump_state)
         fprintf(fout, "ptt_type=0x%x\n",
                 PTTPORT(rig)->type.ptt);
         fprintf(fout, "targetable_vfo=0x%x\n", rig->caps->targetable_vfo);
+        fprintf(fout, "targetable_split_freq=%d\n",
+                rig->caps->set_split_freq != NULL
+                && rig->caps->get_split_freq != NULL
+                && (rig->caps->targetable_vfo
+                    & (RIG_TARGETABLE_FREQ | RIG_TARGETABLE_SPLIT_FREQ)) != 0);
+        fprintf(fout, "targetable_split_mode=%d\n",
+                rig->caps->set_split_mode != NULL
+                && rig->caps->get_split_mode != NULL
+                && (rig->caps->targetable_vfo
+                    & (RIG_TARGETABLE_MODE | RIG_TARGETABLE_SPLIT_MODE)) != 0);
         fprintf(fout, "has_set_vfo=%d\n", rig->caps->set_vfo != NULL);
         fprintf(fout, "has_get_vfo=%d\n", rig_has_get_vfo(rig));
         fprintf(fout, "has_set_freq=%d\n", rig->caps->set_freq != NULL);

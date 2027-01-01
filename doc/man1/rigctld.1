@@ -1621,6 +1621,14 @@ See also
 .TP
 .B dump_state
 Return certain state information about the radio backend.
+Protocol 1 may include
+.B targetable_split_freq
+and
+.BR targetable_split_mode .
+A value of 1 indicates that the corresponding dedicated split operations can
+address the TX VFO without selecting it first.  These are independent of
+general frequency and mode targeting.  A value of 0 or an absent field means
+the client must retain its normal VFO-assistance behavior.
 .
 .TP
 .BR 1 ", " dump_caps

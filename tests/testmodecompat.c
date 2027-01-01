@@ -18,6 +18,40 @@ static int selected_only;
 static int query_error;
 static int write_error;
 static int restore_error;
+static int split_freq_error;
+static int vfo_selections;
+static int split_freq_writes;
+
+static int fixture_set_split_freq(RIG *rig, vfo_t vfo, freq_t frequency)
+{
+    (void)vfo;
+    ++split_freq_writes;
+    return split_freq_error ? split_freq_error :
+           dummy_caps->set_freq(rig, RIG_VFO_B, frequency);
+}
+
+static int fixture_get_split_freq(RIG *rig, vfo_t vfo, freq_t *frequency)
+{
+    (void)vfo;
+    return split_freq_error ? split_freq_error :
+           dummy_caps->get_freq(rig, RIG_VFO_B, frequency);
+}
+
+static int fixture_set_split_mode(RIG *rig, vfo_t vfo, rmode_t mode,
+                                  pbwidth_t width)
+{
+    (void)vfo;
+    return split_freq_error ? split_freq_error :
+           dummy_caps->set_mode(rig, RIG_VFO_B, mode, width);
+}
+
+static int fixture_get_split_mode(RIG *rig, vfo_t vfo, rmode_t *mode,
+                                  pbwidth_t *width)
+{
+    (void)vfo;
+    return split_freq_error ? split_freq_error :
+           dummy_caps->get_mode(rig, RIG_VFO_B, mode, width);
+}
 
 #define REQUIRE_OK(expression) do { \
     int result = (expression); \
@@ -58,6 +92,7 @@ static int fixture_set_mode(RIG *rig, vfo_t vfo, rmode_t mode,
 
 static int fixture_set_vfo(RIG *rig, vfo_t vfo)
 {
+    ++vfo_selections;
     if (restore_error && vfo == RIG_VFO_A) { return restore_error; }
     return dummy_caps->set_vfo(rig, vfo);
 }
@@ -251,6 +286,62 @@ static int test_split_fallback(RIG *rig)
     return 0;
 }
 
+static int test_targetable_split_freq(RIG *rig, struct rig_caps *caps)
+{
+    freq_t frequency;
+    rmode_t mode;
+    pbwidth_t width;
+    REQUIRE_OK(rig_set_vfo(rig, RIG_VFO_A));
+    REQUIRE_OK(rig_set_split_vfo(rig, RIG_VFO_A, RIG_SPLIT_ON, RIG_VFO_B));
+    caps->set_split_freq = fixture_set_split_freq;
+    caps->get_split_freq = fixture_get_split_freq;
+    caps->set_split_mode = fixture_set_split_mode;
+    caps->get_split_mode = fixture_get_split_mode;
+    caps->targetable_vfo = RIG_TARGETABLE_SPLIT_FREQ | RIG_TARGETABLE_SPLIT_MODE;
+    vfo_selections = 0;
+    REQUIRE_OK(rig_set_split_freq(rig, RIG_VFO_A, 14079000));
+    REQUIRE_OK(rig_get_split_freq(rig, RIG_VFO_A, &frequency));
+    if (frequency != 14079000 || vfo_selections != 0 ||
+            expect_selected(rig, RIG_VFO_A)) { return 1; }
+    REQUIRE_OK(rig_set_split_mode(rig, RIG_VFO_A, RIG_MODE_USB, 2400));
+    REQUIRE_OK(rig_get_split_mode(rig, RIG_VFO_A, &mode, &width));
+    if (mode != RIG_MODE_USB || width != 2400 || vfo_selections != 0 ||
+            expect_selected(rig, RIG_VFO_A)) { return 1; }
+
+    REQUIRE_OK(rig_set_ptt(rig, RIG_VFO_CURR, RIG_PTT_ON));
+    vfo_selections = 0;
+    split_freq_writes = 0;
+    REQUIRE_OK(rig_set_split_freq(rig, RIG_VFO_A, 14079000));
+    if (vfo_selections != 0 || split_freq_writes != 0) { return 1; }
+    REQUIRE_OK(rig_set_ptt(rig, RIG_VFO_CURR, RIG_PTT_OFF));
+    vfo_selections = 0;
+
+    split_freq_error = -RIG_EIO;
+    if (expect_error("targetable split write failure",
+                     rig_set_split_freq(rig, RIG_VFO_A, 14080000), -RIG_EIO)
+            || expect_error("targetable split read failure",
+                            rig_get_split_freq(rig, RIG_VFO_A, &frequency), -RIG_EIO)
+            || expect_error("targetable split mode write failure",
+                            rig_set_split_mode(rig, RIG_VFO_A, RIG_MODE_LSB, 2100), -RIG_EIO)
+            || expect_error("targetable split mode read failure",
+                            rig_get_split_mode(rig, RIG_VFO_A, &mode, &width), -RIG_EIO)
+            || vfo_selections != 0 || expect_selected(rig, RIG_VFO_A)) { return 1; }
+    split_freq_error = 0;
+
+    caps->targetable_vfo = RIG_TARGETABLE_NONE;
+    vfo_selections = 0;
+    REQUIRE_OK(rig_set_split_freq(rig, RIG_VFO_A, 14080000));
+    if (vfo_selections != 2 || expect_selected(rig, RIG_VFO_A)) { return 1; }
+
+    caps->set_split_freq = dummy_caps->set_split_freq;
+    caps->get_split_freq = dummy_caps->get_split_freq;
+    caps->set_split_mode = NULL;
+    caps->get_split_mode = dummy_caps->get_split_mode;
+    caps->targetable_vfo = dummy_caps->targetable_vfo;
+    REQUIRE_OK(rig_set_split_vfo(rig, RIG_VFO_A, RIG_SPLIT_OFF, RIG_VFO_A));
+    return 0;
+}
+
 static int test_selected_vfo(RIG *rig, struct rig_caps *caps)
 {
     REQUIRE_OK(rig_set_mode(rig, RIG_VFO_A, RIG_MODE_USBD3, 1800));
@@ -372,6 +463,7 @@ int main(void)
 
     failed = test_profiles(rig) || test_mode_changes(rig)
              || test_front_panel_change(rig) || test_split_fallback(rig)
+             || test_targetable_split_freq(rig, &caps)
              || test_selected_vfo(rig, &caps) || test_errors(rig, &caps);
 
     rig->caps = dummy_caps;

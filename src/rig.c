@@ -5719,7 +5719,10 @@ int HAMLIB_API rig_set_split_freq(RIG *rig, vfo_t vfo, freq_t tx_freq)
     // While transmitting, setting the TX frequency again can drop PTT on the
     // band check in rig_set_freq() or stall on rigs that refuse it during TX
     if (routing.ptt != RIG_PTT_OFF
-            && rig_get_freq(rig, tx_vfo, &tfreq) == RIG_OK
+            && ((caps->targetable_vfo & RIG_TARGETABLE_SPLIT_FREQ)
+                && caps->get_split_freq
+                ? caps->get_split_freq(rig, tx_vfo, &tfreq)
+                : rig_get_freq(rig, tx_vfo, &tfreq)) == RIG_OK
             && tfreq == tx_freq)
     {
         rig_debug(RIG_DEBUG_TRACE, "%s: TX freq already set while transmitting\n",
@@ -5729,7 +5732,8 @@ int HAMLIB_API rig_set_split_freq(RIG *rig, vfo_t vfo, freq_t tx_freq)
     }
 
     // Use set_split_freq directly if implemented and frequency is targetable
-    if (caps->set_split_freq && (caps->targetable_vfo & RIG_TARGETABLE_FREQ))
+    if (caps->set_split_freq && (caps->targetable_vfo
+                                  & (RIG_TARGETABLE_FREQ | RIG_TARGETABLE_SPLIT_FREQ)))
     {
         HAMLIB_TRACE;
         retcode = caps->set_split_freq(rig, tx_vfo, tx_freq);
@@ -5925,7 +5929,8 @@ int HAMLIB_API rig_get_split_freq(RIG *rig, vfo_t vfo, freq_t *tx_freq)
     }
 
     // Use get_split_freq directly if implemented and frequency is targetable
-    if (caps->get_split_freq && (caps->targetable_vfo & RIG_TARGETABLE_FREQ))
+    if (caps->get_split_freq && (caps->targetable_vfo
+                                  & (RIG_TARGETABLE_FREQ | RIG_TARGETABLE_SPLIT_FREQ)))
     {
         HAMLIB_TRACE;
         retcode = caps->get_split_freq(rig, tx_vfo, tx_freq);
@@ -6161,7 +6166,8 @@ int HAMLIB_API rig_set_split_mode(RIG *rig,
     }
 
     // Use set_split_mode directly if implemented and mode is targetable
-    if (caps->set_split_mode && (caps->targetable_vfo & RIG_TARGETABLE_MODE))
+    if (caps->set_split_mode && (caps->targetable_vfo
+                                  & (RIG_TARGETABLE_MODE | RIG_TARGETABLE_SPLIT_MODE)))
     {
         HAMLIB_TRACE;
         retcode = caps->set_split_mode(rig, tx_vfo, tx_mode, tx_width);
@@ -6372,7 +6378,8 @@ int HAMLIB_API rig_get_split_mode(RIG *rig, vfo_t vfo, rmode_t *tx_mode,
     }
 
     // Use get_split_mode directly if implemented and mode is targetable
-    if (caps->get_split_mode && (caps->targetable_vfo & RIG_TARGETABLE_MODE))
+    if (caps->get_split_mode && (caps->targetable_vfo
+                                  & (RIG_TARGETABLE_MODE | RIG_TARGETABLE_SPLIT_MODE)))
     {
         HAMLIB_TRACE;
         retcode = caps->get_split_mode(rig, tx_vfo, tx_mode, tx_width);
