@@ -3714,6 +3714,18 @@ static int mode_satisfies_request(rmode_t requested, rmode_t current)
 }
 
 
+static bool split_mode_targets_vfo(const RIG *rig,
+                                   const struct rig_cache_routing_snapshot *routing,
+                                   vfo_t vfo)
+{
+    return (rig->caps->targetable_vfo & RIG_TARGETABLE_SPLIT_MODE)
+           && routing->split == RIG_SPLIT_ON && vfo == routing->tx_vfo
+           && ((routing->current_vfo == RIG_VFO_A && vfo == RIG_VFO_B)
+               || (routing->current_vfo == RIG_VFO_B && vfo == RIG_VFO_A)
+               || (routing->current_vfo == RIG_VFO_MAIN && vfo == RIG_VFO_SUB)
+               || (routing->current_vfo == RIG_VFO_SUB && vfo == RIG_VFO_MAIN));
+}
+
 /**
  * \brief set the mode of the target VFO
  * \param rig   The rig handle
@@ -3814,17 +3826,20 @@ int HAMLIB_API rig_set_mode(RIG *rig, vfo_t vfo, rmode_t mode, pbwidth_t width)
     }
 
     vfo = vfo_fixup_current(rig, vfo);
+    bool split_target = caps->get_split_mode && caps->set_split_mode
+                        && split_mode_targets_vfo(rig, &routing, vfo);
 
     // Resolve a generic packet request against a specific DATA profile before setting it.
     if (caps->get_mode && (width == RIG_PASSBAND_NOCHANGE
                            || mode == RIG_MODE_PKTUSB || mode == RIG_MODE_PKTLSB)
-            && ((caps->targetable_vfo & RIG_TARGETABLE_MODE)
+            && (split_target || (caps->targetable_vfo & RIG_TARGETABLE_MODE)
                 || (independent && vfo == RIG_VFO_CURR)
                 || vfo == rig_get_current_vfo_state(rig)))
     {
         rmode_t mode_curr;
         pbwidth_t width_curr;
-        retcode = caps->get_mode(rig, vfo, &mode_curr, &width_curr);
+        retcode = split_target ? caps->get_split_mode(rig, vfo, &mode_curr, &width_curr)
+                  : caps->get_mode(rig, vfo, &mode_curr, &width_curr);
 
         if (retcode == RIG_OK && mode_satisfies_request(mode, mode_curr))
         {
@@ -3843,7 +3858,11 @@ int HAMLIB_API rig_set_mode(RIG *rig, vfo_t vfo, rmode_t mode, pbwidth_t width)
         }
     }
 
-    if ((caps->targetable_vfo & RIG_TARGETABLE_MODE)
+    if (split_target)
+    {
+        retcode = caps->set_split_mode(rig, vfo, mode, width);
+    }
+    else if ((caps->targetable_vfo & RIG_TARGETABLE_MODE)
             || (independent && vfo == RIG_VFO_CURR)
             || vfo == rig_get_current_vfo_state(rig))
     {
@@ -4001,6 +4020,7 @@ int HAMLIB_API rig_get_mode(RIG *rig,
     int cache_timeout_ms;
     freq_t freq;
     vfo_t curr_vfo;
+    struct rig_cache_routing_snapshot routing;
 
     if (CHECK_RIG_ARG(rig))
     {
@@ -4096,7 +4116,13 @@ int HAMLIB_API rig_get_mode(RIG *rig,
         RETURNFUNC(-RIG_EINVAL);
     }
 
-    if ((caps->targetable_vfo & RIG_TARGETABLE_MODE)
+    rig_get_cache_routing_snapshot(rig, &routing);
+
+    if (caps->get_split_mode && split_mode_targets_vfo(rig, &routing, vfo))
+    {
+        retcode = caps->get_split_mode(rig, vfo, mode, width);
+    }
+    else if ((caps->targetable_vfo & RIG_TARGETABLE_MODE)
             || vfo == RIG_VFO_CURR
             || vfo == rig_get_current_vfo_state(rig))
     {
