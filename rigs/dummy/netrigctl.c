@@ -995,6 +995,8 @@ static int netrigctl_open(RIG *rig)
     struct rig_state *rs = STATE(rig);
     hamlib_port_t *rp = RIGPORT(rig);
     int prot_ver;
+    int targetable_split_freq = 0;
+    int targetable_split_mode = 0;
     char cmd[CMD_MAX];
     char buf[BUF_MAX];
     struct netrigctl_priv_data *priv;
@@ -1015,6 +1017,7 @@ static int netrigctl_open(RIG *rig)
     }
 
     priv->caps = *priv->model_caps;
+    rs->targetable_vfo = priv->caps.targetable_vfo;
     sync_setting_masks(rig);
     rs->vfo_ops = priv->caps.vfo_ops;
     rs->ctcss_list = priv->caps.ctcss_list;
@@ -1374,6 +1377,24 @@ static int netrigctl_open(RIG *rig)
                 rig_debug(RIG_DEBUG_VERBOSE, "%s: targetable_vfo=0x%2x\n", __func__,
                           rig->caps->targetable_vfo);
             }
+            else if (strcmp(setting, "targetable_split_freq") == 0)
+            {
+                if (strcmp(value, "0") != 0 && strcmp(value, "1") != 0)
+                {
+                    RETURNFUNC(-RIG_EPROTO);
+                }
+
+                targetable_split_freq = value[0] == '1';
+            }
+            else if (strcmp(setting, "targetable_split_mode") == 0)
+            {
+                if (strcmp(value, "0") != 0 && strcmp(value, "1") != 0)
+                {
+                    RETURNFUNC(-RIG_EPROTO);
+                }
+
+                targetable_split_mode = value[0] == '1';
+            }
 
             else if (strcmp(setting, "has_set_vfo") == 0)
             {
@@ -1650,6 +1671,17 @@ static int netrigctl_open(RIG *rig)
 
     }
     while (1);
+
+    if (targetable_split_freq)
+    {
+        rig->caps->targetable_vfo |= RIG_TARGETABLE_SPLIT_FREQ;
+        rs->targetable_vfo |= RIG_TARGETABLE_SPLIT_FREQ;
+    }
+    if (targetable_split_mode)
+    {
+        rig->caps->targetable_vfo |= RIG_TARGETABLE_SPLIT_MODE;
+        rs->targetable_vfo |= RIG_TARGETABLE_SPLIT_MODE;
+    }
 
     /* Query streaming capabilities from rigctld.
      * Streaming commands require '+' ext_resp prefix.

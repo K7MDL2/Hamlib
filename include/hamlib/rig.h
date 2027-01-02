@@ -662,6 +662,8 @@ typedef unsigned int vfo_t;
 #define RIG_TARGETABLE_ROOFING (1<<11) // roofing filter targetable by VFO
 #define RIG_TARGETABLE_SPECTRUM (1<<12) // spectrum scope targetable by VFO
 #define RIG_TARGETABLE_BAND (1<<13) // Band select -- e.g. Yaesu BS command
+#define RIG_TARGETABLE_SPLIT_FREQ (1<<14) // dedicated split frequency operations
+#define RIG_TARGETABLE_SPLIT_MODE (1<<15) // dedicated split mode operations
 #define RIG_TARGETABLE_COMMON (RIG_TARGETABLE_RITXIT | RIG_TARGETABLE_PTT | RIG_TARGETABLE_MEM | RIG_TARGETABLE_BANK)
 #define RIG_TARGETABLE_ALL  0x7fffffff
 //! @endcond
